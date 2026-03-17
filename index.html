@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Realistic Tulip Garden</title>
+    <style>
+        :root {
+            --bg-color: #030505;
+            --ui-accent: #f8a5c2;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        .interface {
+            position: relative;
+            z-index: 10;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            text-align: center;
+        }
+
+        .top-label {
+            position: absolute;
+            top: env(safe-area-inset-top, 20px);
+            font-size: 0.75rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            opacity: 0.5;
+        }
+
+        h1 {
+            font-size: clamp(2rem, 10vw, 3.5rem);
+            margin: 0;
+            font-weight: 700;
+            background: linear-gradient(135deg, #f8a5c2 0%, #a29bfe 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 5px 15px rgba(0,0,0,0.5));
+        }
+
+        p {
+            font-size: 0.9rem;
+            opacity: 0.6;
+            margin-top: 5px;
+        }
+
+        .actions {
+            margin-top: 30px;
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            padding: 12px 25px;
+            border-radius: 40px;
+            font-size: 0.85rem;
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            transition: 0.3s cubic-bezier(0.2, 0, 0.2, 1);
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button:active {
+            transform: scale(0.9);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .hint {
+            position: absolute;
+            bottom: env(safe-area-inset-bottom, 30px);
+            font-size: 0.7rem;
+            opacity: 0.3;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="garden"></canvas>
+
+    <div class="interface">
+        <div class="top-label">Bespoke Garden</div>
+        <div class="main-text">
+            <h1>Botanical Art</h1>
+            <p>Tap to plant a realistic tulip</p>
+        </div>
+        
+        <div class="actions">
+            <button onclick="reset()">Clear</button>
+            <button id="autoBtn" onclick="toggleAuto()">Auto Bloom</button>
+        </div>
+
+        <div class="hint">Works best on OLED screens</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('garden');
+        const ctx = canvas.getContext('2d');
+        let flowers = [];
+        let autoMode = false;
+        let timer;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Tulip {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.height = 0;
+                this.maxHeight = Math.random() * 150 + 100;
+                this.bloom = 0;
+                this.maxBloom = Math.random() * 10 + 20;
+                this.hue = Math.random() * 40 - 20; // Natural variations around a base pink/red
+                this.colorBase = `hsl(${340 + this.hue}, 80%, 40%)`;
+                this.colorMid = `hsl(${345 + this.hue}, 85%, 60%)`;
+                this.colorTop = `hsl(${350 + this.hue}, 90%, 80%)`;
+                this.curve = (Math.random() - 0.5) * 40; // Slight organic lean
+                this.phase = 'growing';
+            }
+
+            draw() {
+                if (this.phase === 'growing') {
+                    this.height += 2;
+                    if (this.height >= this.maxHeight) this.phase = 'blooming';
+                } else if (this.phase === 'blooming') {
+                    this.bloom += 0.3;
+                    if (this.bloom >= this.maxBloom) this.phase = 'done';
+                }
+
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                // 1. Draw Stem (Slightly curved)
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(this.curve, -this.height/2, 0, -this.height);
+                ctx.strokeStyle = '#2d4d2d';
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+
+                // 2. Draw waxy leaves
+                if (this.height > 50) {
+                    this.drawLeaf(this.height * 0.4, true);
+                    this.drawLeaf(this.height * 0.2, false);
+                }
+
+                // 3. Draw Tulip Head (Layered for 3D effect)
+                if (this.height >= this.maxHeight) {
+                    ctx.translate(0, -this.height);
+                    
+                    // Back Petals (Darker for depth)
+                    ctx.globalAlpha = 0.8;
+                    this.drawPetal(-this.bloom/3, 0.4, 0.8);
+                    this.drawPetal(this.bloom/3, -0.4, 0.8);
+                    
+                    // Main Front Petals (Brightest)
+                    ctx.globalAlpha = 1.0;
+                    this.drawPetal(0, 0, 1.1); // Central wrap
+                    this.drawPetal(-this.bloom/5, 0.2, 1.0);
+                    this.drawPetal(this.bloom/5, -0.2, 1.0);
+                }
+
+                ctx.restore();
+            }
+
+            drawPetal(offsetX, rotation, scale) {
+                ctx.save();
+                ctx.translate(offsetX, 0);
+                ctx.rotate(rotation * (this.bloom/20));
+                
+                const grad = ctx.createLinearGradient(0, 0, 0, -this.bloom * scale);
+                grad.addColorStop(0, this.colorBase);
+                grad.addColorStop(0.5, this.colorMid);
+                grad.addColorStop(1, this.colorTop);
+                
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                // The "Egg" shape of a tulip petal
+                ctx.bezierCurveTo(-this.bloom*0.7, 0, -this.bloom*0.8, -this.bloom*1.5, 0, -this.bloom*scale);
+                ctx.bezierCurveTo(this.bloom*0.8, -this.bloom*1.5, this.bloom*0.7, 0, 0, 0);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            drawLeaf(offsetY, isLeft) {
+                ctx.save();
+                ctx.translate(0, -offsetY);
+                ctx.fillStyle = '#3a5f3a';
+                ctx.beginPath();
+                const dir = isLeft ? -1 : 1;
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(20 * dir, -10, 10 * dir, -40);
+                ctx.quadraticCurveTo(0, -10, 0, 0);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            flowers.forEach(f => f.draw());
+            requestAnimationFrame(animate);
+        }
+
+        function plant(e) {
+            if (e.target.tagName === 'BUTTON') return;
+            const x = e.touches ? e.touches[0].clientX : e.clientX;
+            const y = e.touches ? e.touches[0].clientY : e.clientY;
+            flowers.push(new Tulip(x, y));
+        }
+
+        window.addEventListener('touchstart', plant);
+        window.addEventListener('mousedown', plant);
+
+        function reset() { flowers = []; }
+
+        function toggleAuto() {
+            autoMode = !autoMode;
+            const btn = document.getElementById('autoBtn');
+            if (autoMode) {
+                btn.innerText = "Stop";
+                btn.style.background = "var(--ui-accent)";
+                btn.style.color = "black";
+                timer = setInterval(() => {
+                    flowers.push(new Tulip(Math.random() * canvas.width, Math.random() * canvas.height * 0.5 + canvas.height * 0.4));
+                }, 600);
+            } else {
+                btn.innerText = "Auto Bloom";
+                btn.style.background = "rgba(255, 255, 255, 0.08)";
+                btn.style.color = "white";
+                clearInterval(timer);
+            }
+        }
+
+        animate();
+    </script>
+</body>
+</html>
